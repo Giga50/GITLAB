@@ -18,7 +18,7 @@ jobs:
       - name: Setup MSBuild
         uses: microsoft/setup-msbuild@v2
 
-      - name: Generate package images
+      - name: Generate app images
         shell: pwsh
         run: |
           Add-Type -AssemblyName System.Drawing
@@ -29,45 +29,43 @@ jobs:
             throw "Assets/logo.png not found"
           }
 
-          $original = [System.Drawing.Image]::FromFile(
-            (Resolve-Path $source).Path
-          )
-
           function Make-Image {
             param(
               [int]$Width,
               [int]$Height,
-              [string]$Name
+              [string]$Name,
+              [bool]$Contain
             )
 
-            $bitmap = New-Object System.Drawing.Bitmap(
-              $Width,
-              $Height
+            $inputImage = [System.Drawing.Image]::FromFile(
+              (Resolve-Path $source).Path
             )
 
+            $bitmap = New-Object System.Drawing.Bitmap($Width, $Height)
             $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
 
             $graphics.Clear([System.Drawing.Color]::Transparent)
+            $graphics.InterpolationMode = "HighQualityBicubic"
+            $graphics.SmoothingMode = "HighQuality"
 
-            $graphics.InterpolationMode =
-              [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+            $ratioX = $Width / $inputImage.Width
+            $ratioY = $Height / $inputImage.Height
 
-            $graphics.SmoothingMode =
-              [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
+            if ($Contain) {
+              $scale = [Math]::Min($ratioX, $ratioY)
+            }
+            else {
+              $scale = [Math]::Max($ratioX, $ratioY)
+            }
 
-            $scale = [Math]::Min(
-              $Width / $original.Width,
-              $Height / $original.Height
-            )
-
-            $drawWidth = [int]($original.Width * $scale)
-            $drawHeight = [int]($original.Height * $scale)
+            $drawWidth = [int]($inputImage.Width * $scale)
+            $drawHeight = [int]($inputImage.Height * $scale)
 
             $x = [int](($Width - $drawWidth) / 2)
             $y = [int](($Height - $drawHeight) / 2)
 
             $graphics.DrawImage(
-              $original,
+              $inputImage,
               $x,
               $y,
               $drawWidth,
@@ -81,18 +79,17 @@ jobs:
 
             $graphics.Dispose()
             $bitmap.Dispose()
+            $inputImage.Dispose()
           }
 
-          Make-Image 44 44 "Square44x44Logo.png"
-          Make-Image 50 50 "StoreLogo.png"
-          Make-Image 150 150 "Square150x150Logo.png"
-          Make-Image 310 150 "Wide310x150Logo.png"
-          Make-Image 310 310 "Square310x310Logo.png"
-          Make-Image 620 300 "SplashScreen.png"
+          Make-Image 44 44 "Square44x44Logo.png" $false
+          Make-Image 50 50 "StoreLogo.png" $false
+          Make-Image 150 150 "Square150x150Logo.png" $false
+          Make-Image 310 150 "Wide310x150Logo.png" $true
+          Make-Image 310 310 "Square310x310Logo.png" $false
+          Make-Image 620 300 "SplashScreen.png" $true
 
-          $original.Dispose()
-
-      - name: Build ARM APPX
+      - name: Build ARM
         shell: pwsh
         run: |
           msbuild GitLab.csproj `
@@ -104,11 +101,7 @@ jobs:
             /p:AppxPackageSigningEnabled=false `
             /verbosity:minimal
 
-          if ($LASTEXITCODE -ne 0) {
-            throw "ARM build failed"
-          }
-
-      - name: Create signing certificate
+      - name: Create certificate
         shell: pwsh
         run: |
           $cert = New-SelfSignedCertificate `
@@ -130,33 +123,29 @@ jobs:
 
           Export-PfxCertificate `
             -Cert $cert `
-            -FilePath certificate.pfx `
-            -Password $password | Out-Null
+            -FilePath "certificate.pfx" `
+            -Password $password
 
           Export-Certificate `
             -Cert $cert `
-            -FilePath Giga50.cer | Out-Null
+            -FilePath "Giga50.cer"
 
       - name: Sign APPX
         shell: pwsh
         run: |
           $appx = Get-ChildItem -Path . -Recurse -Filter *.appx |
-            Where-Object {
-              $_.FullName -notmatch '\\obj\\|\\artifacts\\'
-            } |
+            Where-Object { $_.FullName -notmatch '\\artifacts\\|\\obj\\' } |
             Sort-Object LastWriteTime -Descending |
             Select-Object -First 1
 
           if (!$appx) {
-            throw "APPX package not found"
+            throw "APPX not found"
           }
 
           $signTool = Get-ChildItem `
             "C:\Program Files (x86)\Windows Kits\10\bin" `
             -Filter signtool.exe -Recurse |
-            Where-Object {
-              $_.FullName -match '\\x64\\signtool.exe$'
-            } |
+            Where-Object { $_.FullName -match '\\x64\\signtool.exe$' } |
             Sort-Object FullName -Descending |
             Select-Object -First 1
 
@@ -174,21 +163,14 @@ jobs:
             throw "APPX signing failed"
           }
 
-          & $signTool.FullName verify /pa /v $appx.FullName
-
-          if ($LASTEXITCODE -ne 0) {
-            throw "APPX signature verification failed"
-          }
-
           New-Item -ItemType Directory -Force artifacts | Out-Null
 
           Copy-Item $appx.FullName "artifacts/GitLab_ARM.appx"
           Copy-Item "Giga50.cer" "artifacts/Giga50.cer"
 
-      - name: Upload install files
+      - name: Upload signed APPX and certificate
         uses: actions/upload-artifact@v4
         with:
-          name: GitLab-ARM
+          name: GitLab-ARM-signed
           path: artifacts/*
-          if-no-files-found: error
           

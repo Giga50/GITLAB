@@ -1,3 +1,4 @@
+
 name: Build GitLab
 
 on:
@@ -11,44 +12,75 @@ jobs:
     runs-on: windows-2022
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - uses: microsoft/setup-msbuild@v2
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
 
-      - name: Generate images
+      - name: Generate package images
         shell: pwsh
         run: |
           Add-Type -AssemblyName System.Drawing
-          New-Item -ItemType Directory -Force Assets | Out-Null
+
+          $source = "Assets/logo.png"
+
+          if (!(Test-Path $source)) {
+            throw "Assets/logo.png not found"
+          }
+
+          $original = [System.Drawing.Image]::FromFile(
+            (Resolve-Path $source).Path
+          )
 
           function Make-Image {
-            param([int]$W,[int]$H,[string]$Name)
+            param(
+              [int]$Width,
+              [int]$Height,
+              [string]$Name
+            )
 
-            $bmp = New-Object System.Drawing.Bitmap($W,$H)
-            $g = [System.Drawing.Graphics]::FromImage($bmp)
-            $g.Clear([System.Drawing.Color]::FromArgb(252,109,38))
+            $bitmap = New-Object System.Drawing.Bitmap(
+              $Width,
+              $Height
+            )
 
-            $font = New-Object System.Drawing.Font(
-              "Arial",[Math]::Max(12,[int]($H * 0.34)),
-              [System.Drawing.FontStyle]::Bold)
+            $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
 
-            $brush = New-Object System.Drawing.SolidBrush(
-              [System.Drawing.Color]::White)
+            $graphics.Clear([System.Drawing.Color]::Transparent)
 
-            $format = New-Object System.Drawing.StringFormat
-            $format.Alignment = "Center"
-            $format.LineAlignment = "Center"
+            $graphics.InterpolationMode =
+              [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
 
-            $rect = New-Object System.Drawing.RectangleF(0,0,$W,$H)
-            $g.DrawString("GL",$font,$brush,$rect,$format)
-            $bmp.Save("Assets/$Name",
-              [System.Drawing.Imaging.ImageFormat]::Png)
+            $graphics.SmoothingMode =
+              [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
 
-            $format.Dispose()
-            $brush.Dispose()
-            $font.Dispose()
-            $g.Dispose()
-            $bmp.Dispose()
+            $scale = [Math]::Min(
+              $Width / $original.Width,
+              $Height / $original.Height
+            )
+
+            $drawWidth = [int]($original.Width * $scale)
+            $drawHeight = [int]($original.Height * $scale)
+
+            $x = [int](($Width - $drawWidth) / 2)
+            $y = [int](($Height - $drawHeight) / 2)
+
+            $graphics.DrawImage(
+              $original,
+              $x,
+              $y,
+              $drawWidth,
+              $drawHeight
+            )
+
+            $bitmap.Save(
+              "Assets/$Name",
+              [System.Drawing.Imaging.ImageFormat]::Png
+            )
+
+            $graphics.Dispose()
+            $bitmap.Dispose()
           }
 
           Make-Image 44 44 "Square44x44Logo.png"
@@ -58,12 +90,25 @@ jobs:
           Make-Image 310 310 "Square310x310Logo.png"
           Make-Image 620 300 "SplashScreen.png"
 
-      - name: Build ARM
+          $original.Dispose()
+
+      - name: Build ARM APPX
         shell: pwsh
         run: |
-          msbuild GitLab.csproj /restore /p:Configuration=Release /p:Platform=ARM /p:AppxBundle=Never /p:UapAppxPackageBuildMode=SideloadOnly /p:AppxPackageSigningEnabled=false /verbosity:minimal
+          msbuild GitLab.csproj `
+            /restore `
+            /p:Configuration=Release `
+            /p:Platform=ARM `
+            /p:AppxBundle=Never `
+            /p:UapAppxPackageBuildMode=SideloadOnly `
+            /p:AppxPackageSigningEnabled=false `
+            /verbosity:minimal
 
-      - name: Create certificate
+          if ($LASTEXITCODE -ne 0) {
+            throw "ARM build failed"
+          }
+
+      - name: Create signing certificate
         shell: pwsh
         run: |
           $cert = New-SelfSignedCertificate `
@@ -75,41 +120,75 @@ jobs:
             -KeyUsage DigitalSignature `
             -CertStoreLocation "Cert:\CurrentUser\My" `
             -NotAfter (Get-Date).AddYears(5) `
-            -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3")
+            -TextExtension @(
+              "2.5.29.37={text}1.3.6.1.5.5.7.3.3"
+            )
 
-          $password = ConvertTo-SecureString "gitlab-build-password" -AsPlainText -Force
+          $password = ConvertTo-SecureString `
+            "gitlab-build-password" `
+            -AsPlainText -Force
 
-          Export-PfxCertificate -Cert $cert -FilePath certificate.pfx -Password $password
-          Export-Certificate -Cert $cert -FilePath artifacts.cer
+          Export-PfxCertificate `
+            -Cert $cert `
+            -FilePath certificate.pfx `
+            -Password $password | Out-Null
+
+          Export-Certificate `
+            -Cert $cert `
+            -FilePath Giga50.cer | Out-Null
 
       - name: Sign APPX
         shell: pwsh
         run: |
-          $appx = Get-ChildItem -Recurse -Filter *.appx |
-            Where-Object { $_.FullName -notmatch '\\artifacts\\' } |
+          $appx = Get-ChildItem -Path . -Recurse -Filter *.appx |
+            Where-Object {
+              $_.FullName -notmatch '\\obj\\|\\artifacts\\'
+            } |
+            Sort-Object LastWriteTime -Descending |
             Select-Object -First 1
 
-          if (!$appx) { throw "APPX not found" }
+          if (!$appx) {
+            throw "APPX package not found"
+          }
 
-          $signTool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" `
+          $signTool = Get-ChildItem `
+            "C:\Program Files (x86)\Windows Kits\10\bin" `
             -Filter signtool.exe -Recurse |
-            Where-Object { $_.FullName -match '\\x64\\signtool.exe$' } |
+            Where-Object {
+              $_.FullName -match '\\x64\\signtool.exe$'
+            } |
             Sort-Object FullName -Descending |
             Select-Object -First 1
 
-          if (!$signTool) { throw "SignTool not found" }
+          if (!$signTool) {
+            throw "SignTool not found"
+          }
 
-          & $signTool.FullName sign /fd SHA256 /f certificate.pfx `
-            /p "gitlab-build-password" $appx.FullName
+          & $signTool.FullName sign `
+            /fd SHA256 `
+            /f certificate.pfx `
+            /p "gitlab-build-password" `
+            $appx.FullName
 
-          if ($LASTEXITCODE -ne 0) { throw "Signing failed" }
+          if ($LASTEXITCODE -ne 0) {
+            throw "APPX signing failed"
+          }
+
+          & $signTool.FullName verify /pa /v $appx.FullName
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "APPX signature verification failed"
+          }
 
           New-Item -ItemType Directory -Force artifacts | Out-Null
-          Copy-Item $appx.FullName artifacts/
-          Copy-Item artifacts.cer artifacts/
 
-      - uses: actions/upload-artifact@v4
+          Copy-Item $appx.FullName "artifacts/GitLab_ARM.appx"
+          Copy-Item "Giga50.cer" "artifacts/Giga50.cer"
+
+      - name: Upload install files
+        uses: actions/upload-artifact@v4
         with:
-          name: GitLab-ARM-signed
+          name: GitLab-ARM
           path: artifacts/*
+          if-no-files-found: error
           

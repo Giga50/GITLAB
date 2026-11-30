@@ -1,3 +1,4 @@
+
 <Project ToolsVersion="15.0"
  DefaultTargets="Build"
  xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
@@ -28,9 +29,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="App.xaml.cs"/>
-    <Compile Include="MainPage.xaml.cs"/>
-    <Compile Include="Properties\AssemblyInfo.cs"/>
+    <Compile Include="App.xaml.cs" />
+    <Compile Include="MainPage.xaml.cs" />
+    <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -40,7 +41,11 @@
     <Page Include="MainPage.xaml">
       <Generator>MSBuild:Compile</Generator>
     </Page>
-    <AppxManifest Include="Package.appxmanifest"/>
+    <AppxManifest Include="Package.appxmanifest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="Assets\*.png" />
   </ItemGroup>
 
   <ItemGroup>
@@ -51,4 +56,5 @@
 
   <Import Project="$(MSBuildExtensionsPath)\Microsoft\WindowsXaml\v$(VisualStudioVersion)\Microsoft.Windows.UI.Xaml.CSharp.targets"
     Condition="Exists('$(MSBuildExtensionsPath)\Microsoft\WindowsXaml\v$(VisualStudioVersion)\Microsoft.Windows.UI.Xaml.CSharp.targets')" />
+
 </Project>

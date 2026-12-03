@@ -19,8 +19,7 @@ namespace GitLabApp
 {
     public sealed partial class MainPage : Page
     {
-        private static readonly HttpClient Client =
-            new HttpClient();
+        private static readonly HttpClient Client = new HttpClient();
 
         private ObservableCollection<GitLabItem> Items =
             new ObservableCollection<GitLabItem>();
@@ -44,7 +43,6 @@ namespace GitLabApp
             InitializeComponent();
 
             ItemsList.ItemsSource = Items;
-
             ThemeBox.SelectedIndex = 0;
 
             Loaded += async (s, e) =>
@@ -56,15 +54,10 @@ namespace GitLabApp
         private async Task<string> GetAsync(string url)
         {
             var response = await Client.GetAsync(url);
-
-            string result =
-                await response.Content.ReadAsStringAsync();
+            string result = await response.Content.ReadAsStringAsync();
 
             if (!response.IsSuccessStatusCode)
-            {
-                throw new Exception(
-                    "HTTP " + (int)response.StatusCode);
-            }
+                throw new Exception("HTTP " + (int)response.StatusCode);
 
             return result;
         }
@@ -75,9 +68,7 @@ namespace GitLabApp
 
             if (obj.TryGetValue(key, out value) &&
                 value.ValueType == JsonValueType.String)
-            {
                 return value.GetString();
-            }
 
             return "";
         }
@@ -88,15 +79,12 @@ namespace GitLabApp
 
             if (obj.TryGetValue(key, out value) &&
                 value.ValueType == JsonValueType.Number)
-            {
                 return (int)value.GetNumber();
-            }
 
             return 0;
         }
 
-        private async Task LoadProjects(
-            string search, bool append)
+        private async Task LoadProjects(string search, bool append)
         {
             mode = "projects";
 
@@ -124,15 +112,11 @@ namespace GitLabApp
                 "&page=" + projectPage;
 
             if (!string.IsNullOrWhiteSpace(currentSearch))
-            {
-                url += "&search=" +
-                    Uri.EscapeDataString(currentSearch);
-            }
+                url += "&search=" + Uri.EscapeDataString(currentSearch);
 
             try
             {
-                JsonArray array =
-                    JsonArray.Parse(await GetAsync(url));
+                JsonArray array = JsonArray.Parse(await GetAsync(url));
 
                 foreach (IJsonValue value in array)
                 {
@@ -142,12 +126,8 @@ namespace GitLabApp
                     {
                         Id = Num(p, "id"),
                         Title = Str(p, "name"),
-
-                        Subtitle =
-                            Str(p, "path_with_namespace") +
-                            " | ★ " +
-                            Num(p, "star_count"),
-
+                        Subtitle = Str(p, "path_with_namespace") +
+                            " | ★ " + Num(p, "star_count"),
                         Branch = Str(p, "default_branch"),
                         Type = "project"
                     });
@@ -158,13 +138,11 @@ namespace GitLabApp
                     ? Visibility.Visible
                     : Visibility.Collapsed;
 
-                StatusText.Text =
-                    "Найдено проектов: " + Items.Count;
+                StatusText.Text = "Найдено проектов: " + Items.Count;
             }
             catch (Exception ex)
             {
-                StatusText.Text =
-                    "Ошибка поиска: " + ex.Message;
+                StatusText.Text = "Ошибка поиска: " + ex.Message;
             }
         }
 
@@ -172,12 +150,11 @@ namespace GitLabApp
         {
             mode = "files";
             currentPath = path;
-
             Items.Clear();
 
             FilePanel.Visibility = Visibility.Collapsed;
             ItemsList.Visibility = Visibility.Visible;
-
+            LoadMoreButton.Visibility = Visibility.Collapsed;
             BackButton.IsEnabled = true;
 
             StatusText.Text = "Загружаем файлы...";
@@ -189,62 +166,51 @@ namespace GitLabApp
                 "&per_page=100";
 
             if (!string.IsNullOrEmpty(path))
-            {
-                url += "&path=" +
-                    Uri.EscapeDataString(path);
-            }
+                url += "&path=" + Uri.EscapeDataString(path);
 
             try
             {
-                JsonArray array =
-                    JsonArray.Parse(await GetAsync(url));
+                JsonArray array = JsonArray.Parse(await GetAsync(url));
 
                 foreach (IJsonValue value in array)
                 {
                     JsonObject item = value.GetObject();
-
                     string type = Str(item, "type");
 
                     Items.Add(new GitLabItem
                     {
-                        Title =
-                            (type == "tree" ? "📁 " : "📄 ") +
+                        Title = (type == "tree" ? "📁 " : "📄 ") +
                             Str(item, "name"),
-
                         Subtitle = Str(item, "path"),
                         Path = Str(item, "path"),
                         Type = type
                     });
                 }
 
-                StatusText.Text =
-                    projectName + " / " + path;
+                StatusText.Text = projectName + " / " + path;
             }
             catch (Exception ex)
             {
-                StatusText.Text =
-                    "Ошибка файлов: " + ex.Message;
+                StatusText.Text = "Ошибка файлов: " + ex.Message;
             }
         }
 
         private async Task LoadIssues()
         {
             mode = "issues";
-
             Items.Clear();
 
             FilePanel.Visibility = Visibility.Collapsed;
             ItemsList.Visibility = Visibility.Visible;
+            LoadMoreButton.Visibility = Visibility.Collapsed;
 
             StatusText.Text = "Загружаем Issues...";
 
             try
             {
                 JsonArray array = JsonArray.Parse(
-                    await GetAsync(
-                        Api + "/projects/" +
-                        projectId +
-                        "/issues?per_page=50"));
+                    await GetAsync(Api + "/projects/" +
+                    projectId + "/issues?per_page=50"));
 
                 foreach (IJsonValue value in array)
                 {
@@ -252,25 +218,18 @@ namespace GitLabApp
 
                     Items.Add(new GitLabItem
                     {
-                        Title =
-                            "#" + Num(issue, "iid") +
+                        Title = "#" + Num(issue, "iid") +
                             " " + Str(issue, "title"),
-
-                        Subtitle =
-                            "Статус: " +
-                            Str(issue, "state"),
-
+                        Subtitle = "Статус: " + Str(issue, "state"),
                         Type = "issue"
                     });
                 }
 
-                StatusText.Text =
-                    "Issues: " + Items.Count;
+                StatusText.Text = "Issues: " + Items.Count;
             }
             catch (Exception ex)
             {
-                StatusText.Text =
-                    "Ошибка: " + ex.Message;
+                StatusText.Text = "Ошибка: " + ex.Message;
             }
         }
 
@@ -293,7 +252,6 @@ namespace GitLabApp
 
                 ItemsList.Visibility = Visibility.Collapsed;
                 LoadMoreButton.Visibility = Visibility.Collapsed;
-
                 FilePanel.Visibility = Visibility.Visible;
 
                 FileNameText.Text = path;
@@ -303,18 +261,14 @@ namespace GitLabApp
             }
             catch (Exception ex)
             {
-                StatusText.Text =
-                    "Ошибка открытия: " + ex.Message;
+                StatusText.Text = "Ошибка открытия: " + ex.Message;
             }
         }
 
         private async void Item_Selected(
-            object sender,
-            SelectionChangedEventArgs e)
+            object sender, SelectionChangedEventArgs e)
         {
-            GitLabItem item =
-                ItemsList.SelectedItem as GitLabItem;
-
+            GitLabItem item = ItemsList.SelectedItem as GitLabItem;
             ItemsList.SelectedItem = null;
 
             if (item == null)
@@ -330,58 +284,45 @@ namespace GitLabApp
                     : item.Branch;
 
                 IssuesButton.IsEnabled = true;
-
                 await LoadFiles("");
             }
             else if (mode == "files")
             {
                 if (item.Type == "tree")
-                {
                     await LoadFiles(item.Path);
-                }
                 else
-                {
                     await OpenFile(item.Path);
-                }
             }
         }
 
         private async void Search_Click(
-            object sender,
-            RoutedEventArgs e)
+            object sender, RoutedEventArgs e)
         {
             await LoadProjects(SearchBox.Text, false);
         }
 
         private async void SearchBox_KeyDown(
-            object sender,
-            KeyRoutedEventArgs e)
+            object sender, KeyRoutedEventArgs e)
         {
             if (e.Key == VirtualKey.Enter)
-            {
                 await LoadProjects(SearchBox.Text, false);
-            }
         }
 
         private async void Projects_Click(
-            object sender,
-            RoutedEventArgs e)
+            object sender, RoutedEventArgs e)
         {
             await LoadProjects("", false);
         }
 
         private async void LoadMore_Click(
-            object sender,
-            RoutedEventArgs e)
+            object sender, RoutedEventArgs e)
         {
             projectPage++;
-
             await LoadProjects(currentSearch, true);
         }
 
         private async void Back_Click(
-            object sender,
-            RoutedEventArgs e)
+            object sender, RoutedEventArgs e)
         {
             if (FilePanel.Visibility == Visibility.Visible)
             {
@@ -409,101 +350,73 @@ namespace GitLabApp
         }
 
         private async void Issues_Click(
-            object sender,
-            RoutedEventArgs e)
+            object sender, RoutedEventArgs e)
         {
             if (projectId != 0)
-            {
                 await LoadIssues();
-            }
         }
 
         private void Copy_Click(
-            object sender,
-            RoutedEventArgs e)
+            object sender, RoutedEventArgs e)
         {
             try
             {
                 DataPackage package = new DataPackage();
-
                 package.SetText(FileContentBox.Text);
-
                 Clipboard.SetContent(package);
 
                 StatusText.Text = "Код скопирован";
             }
             catch (Exception ex)
             {
-                StatusText.Text =
-                    "Ошибка копирования: " + ex.Message;
+                StatusText.Text = "Ошибка копирования: " + ex.Message;
             }
         }
 
         private async void Download_Click(
-            object sender,
-            RoutedEventArgs e)
+            object sender, RoutedEventArgs e)
         {
             try
             {
-                FileSavePicker picker =
-                    new FileSavePicker();
+                FileSavePicker picker = new FileSavePicker();
 
-                string extension =
-                    Path.GetExtension(currentFilePath);
+                string extension = Path.GetExtension(currentFilePath);
 
                 if (string.IsNullOrEmpty(extension))
-                {
                     extension = ".txt";
-                }
 
-                picker.SuggestedStartLocation =
-                    PickerLocationId.Downloads;
-
-                picker.SuggestedFileName =
-                    Path.GetFileName(currentFilePath);
+                picker.SuggestedStartLocation = PickerLocationId.Downloads;
+                picker.SuggestedFileName = Path.GetFileName(currentFilePath);
 
                 picker.FileTypeChoices.Add(
-                    "Файл",
-                    new List<string> { extension });
+                    "Файл", new List<string> { extension });
 
-                StorageFile file =
-                    await picker.PickSaveFileAsync();
+                StorageFile file = await picker.PickSaveFileAsync();
 
                 if (file == null)
                     return;
 
-                await FileIO.WriteTextAsync(
-                    file,
-                    FileContentBox.Text);
-
+                await FileIO.WriteTextAsync(file, FileContentBox.Text);
                 StatusText.Text = "Файл сохранён";
             }
             catch (Exception ex)
             {
-                StatusText.Text =
-                    "Ошибка скачивания: " + ex.Message;
+                StatusText.Text = "Ошибка скачивания: " + ex.Message;
             }
         }
 
         private void Theme_Changed(
-            object sender,
-            SelectionChangedEventArgs e)
+            object sender, SelectionChangedEventArgs e)
         {
             if (ThemeBox == null)
                 return;
 
             if (ThemeBox.SelectedIndex == 1)
-            {
                 RequestedTheme = ElementTheme.Dark;
-            }
             else if (ThemeBox.SelectedIndex == 2)
-            {
                 RequestedTheme = ElementTheme.Light;
-            }
             else
-            {
                 RequestedTheme = ElementTheme.Default;
-            }
         }
     }
 

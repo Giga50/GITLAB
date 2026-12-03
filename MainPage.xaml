@@ -1,4 +1,3 @@
-
 <Page
     x:Class="GitLabApp.MainPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -6,7 +5,7 @@
     Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
 
     <ScrollViewer>
-        <StackPanel Padding="14" Spacing="12">
+        <StackPanel Padding="14">
 
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -39,7 +38,6 @@
             <Border Background="{ThemeResource SystemControlBackgroundAltHighBrush}"
                     CornerRadius="10"
                     Padding="10">
-
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -60,7 +58,7 @@
                 </Grid>
             </Border>
 
-            <StackPanel Orientation="Horizontal" Spacing="6">
+            <StackPanel Orientation="Horizontal">
                 <Button Content="Проекты"
                         Click="Projects_Click"/>
 
@@ -84,15 +82,13 @@
                       SelectionChanged="Item_Selected"
                       Background="Transparent"
                       Height="420">
-
                 <ListView.ItemTemplate>
                     <DataTemplate>
                         <Border Background="{ThemeResource SystemControlBackgroundAltHighBrush}"
                                 CornerRadius="10"
                                 Padding="13"
                                 Margin="0,4">
-
-                            <StackPanel Spacing="5">
+                            <StackPanel>
                                 <TextBlock Text="{Binding Title}"
                                            FontSize="16"
                                            FontWeight="SemiBold"
@@ -116,15 +112,13 @@
                     HorizontalAlignment="Stretch"/>
 
             <StackPanel x:Name="FilePanel"
-                        Visibility="Collapsed"
-                        Spacing="10">
-
+                        Visibility="Collapsed">
                 <TextBlock x:Name="FileNameText"
                            FontSize="17"
                            FontWeight="Bold"
                            TextWrapping="Wrap"/>
 
-                <StackPanel Orientation="Horizontal" Spacing="8">
+                <StackPanel Orientation="Horizontal">
                     <Button Content="Копировать код"
                             Click="Copy_Click"
                             Background="#FC6D26"
@@ -137,11 +131,9 @@
                 <Border Background="{ThemeResource SystemControlBackgroundAltHighBrush}"
                         CornerRadius="8"
                         Padding="10">
-
                     <ScrollViewer HorizontalScrollBarVisibility="Auto"
                                   VerticalScrollBarVisibility="Auto"
                                   MaxHeight="550">
-
                         <TextBox x:Name="FileContentBox"
                                  IsReadOnly="True"
                                  AcceptsReturn="True"
